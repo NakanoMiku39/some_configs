@@ -1,54 +1,47 @@
 ;;; init.el -*- lexical-binding: t; -*-
 ;;; Commentary:
 
-;; This file bootstraps the configuration, which is divided into a number of other files
+;; Bootstrap the configuration, which is divided into other files.
 
-;; Adjust garbage collection thresholds during startup, and thereafter
-;; (let ((normal-gc-cons-threshold (* 100 1024 1024))
-;;       (init-gc-cons-threshold (* 128 1024 1024)))
-;;   (setq gc-cons-threshold most-positive-fixnum)
-;;   (add-hook 'emacs-startup-hook
-;;             (lambda () (setq gc-cons-threshold normal-gc-cons-threshold))))
-(setq gc-cons-threshold (* 200 1024 1024)) ; 设为 200MB (默认通常只有 800kb)
+(defconst my/config-profile 'full
+  "Configuration profile: `minimal' or `full'.")
+
+(unless (memq my/config-profile '(minimal full))
+  (error "Invalid `my/config-profile': %S" my/config-profile))
 
 (add-to-list 'load-path "~/.emacs.d/lisp")
 (setq straight-use-package-by-default t)
-(setq package-enable-at-startup nil)
-;; (require 'init-packages)
 (require 'straight)
 ;; 安装use-package，包都通过use-package管理
 (straight-use-package 'use-package)
 (require 'theme)
 (require 'org-mode)
+(setq org-agenda-files '("~/org/TODO.org"))
 
 ;; yaml-mode (通过 straight 安装)
 (use-package yaml-mode
   :mode ("\\.yml\\'" "\\.yaml\\'")
-  :hook (yaml-mode . (lambda ()
-                       (define-key yaml-mode-map "\C-m" 'newline-and-indent))))
+  :bind
+  (:map yaml-mode-map
+        ("RET" . newline-and-indent)))
+(setq confirm-kill-emacs #'yes-or-no-p)
+(electric-pair-mode 1)
+(show-paren-mode 1)
+(column-number-mode 1)
+(global-auto-revert-mode 1)
+(delete-selection-mode 1)
+(setq inhibit-startup-message t)
+(setq make-backup-files nil)
+(setq auto-save-default nil)
+(add-hook 'prog-mode-hook #'hs-minor-mode)
+(global-display-line-numbers-mode 1)
+(tool-bar-mode -1)
+(when (display-graphic-p)
+  (toggle-scroll-bar -1))
 
-
-
-(setq confirm-kill-emacs #'yes-or-no-p)      ; 在关闭 Emacs 前询问是否确认关闭，防止误触
-(electric-pair-mode t)                       ; 自动补全括号
-(add-hook 'prog-mode-hook #'show-paren-mode) ; 编程模式下，光标在括号上时高亮另一个括号
-(column-number-mode t)                       ; 在 Mode line 上显示列号
-(global-auto-revert-mode t)                  ; 当另一程序修改了文件时，让 Emacs 及时刷新 Buffer
-(delete-selection-mode t)                    ; 选中文本后输入文本会替换文本（更符合我们习惯了的其它编辑器的逻辑）
-(setq inhibit-startup-message t)             ; 关闭启动 Emacs 时的欢迎界面
-(setq make-backup-files nil)                 ; 关闭文件自动备份
-(setq auto-save-default nil)                 ; 关闭自动保存文件
-(add-hook 'prog-mode-hook #'hs-minor-mode)   ; 编程模式下，可以折叠代码块
-(global-display-line-numbers-mode 1)         ; 在 Window 显示行号
-(tool-bar-mode -1)                           ; （熟练后可选）关闭 Tool bar
-(when (display-graphic-p) (toggle-scroll-bar -1)) ; 图形界面时关闭滚动条
-
-(savehist-mode 1)                            ; （可选）打开 Buffer 历史记录保存
-(setq display-line-numbers-type 'absolute)   ; （可选）显示相对行号
+(savehist-mode 1)
+(setq display-line-numbers-type 'absolute)
 ;; (add-hook 'window-setup-hook #'toggle-frame-maximized)
-;; (add-to-list 'default-frame-alist '(width . 120))  ; （可选）设定启动图形界面时的初始 Frame 宽度（字符数）
-;; (add-to-list 'default-frame-alist '(height . 80)) ; （可选）设定启动图形界面时的初始 Frame 高度（字符数）
-;; (set-frame-size (selected-frame) 120 80)
 ;; 使用 Fira Code 作为默认字体，保持 16pt 字号
 (set-face-attribute 'default nil :family "Fira Code" :height 160)
 (dolist (script '(han kana cjk-misc bopomofo hangul))
@@ -79,13 +72,13 @@
 (setq undo-outer-limit (* 300 1024 1024)) ; 300MB
 
 (use-package gcmh
+  :custom
+  (gcmh-high-cons-threshold (* 200 1024 1024))
   :init
   (gcmh-mode 1))
 
 (use-package project
-  :config
-  ;; 这一行是为了确保 project 确实被加载了，防止被后续的内置加载覆盖
-  (require 'project))
+  :straight nil)
 
 ;; 测量启动速度
 (add-hook 'emacs-startup-hook
@@ -109,10 +102,13 @@
 
 (use-package orderless
   :custom
-  (completion-styles '(orderless)))
+  (completion-styles '(orderless basic))
+  (completion-category-defaults nil)
+  (completion-category-overrides
+   '((file (styles basic partial-completion)))))
 
-;; 打开scratch buffer
-(global-set-key (kbd "C-x s") 'scratch-buffer)
+;; 打开 scratch buffer，保留 C-x s 的原生保存功能。
+(global-set-key (kbd "C-c s") #'scratch-buffer)
 
 (use-package multiple-cursors
   :bind
@@ -128,7 +124,10 @@
 ;; 增强文件内搜索和跳转函数定义
 (use-package consult
   :bind
-  ("M-s" . consult-line))
+  (("C-s" . consult-line)
+   ("C-x b" . consult-buffer)
+   ("C-c r" . consult-ripgrep)
+   ("M-g i" . consult-imenu)))
 
 ;; consult-imenu
 (use-package embark-consult
@@ -138,24 +137,14 @@
 
 (use-package wgrep
   :custom
-  (wgrep-auto-save-buffer t))
+  (wgrep-auto-save-buffer nil))
 
-(with-eval-after-load 'consult
-  (with-eval-after-load 'embark
-    (require 'embark-consult)
-    (add-hook 'embark-collect-mode-hook #'consult-preview-at-point-mode)))
-
-(define-key minibuffer-local-map (kbd "C-c C-e") 'embark-export-write)
+(define-key minibuffer-local-map (kbd "C-c C-e") #'embark-export)
 
 ;; 项目内全局搜索替换 (配合你的 ripgrep)
 (use-package deadgrep
   :bind ("C-c g" . deadgrep))
 
-;; 配置搜索中文
-(progn
-  (setq consult-locate-args (encode-coding-string "es.exe -i -p -r" 'gbk))
-  (add-to-list 'process-coding-system-alist '("es" gbk . gbk))
-  )
 (with-eval-after-load 'consult
   (setq consult-narrow-key "<"
         consult-line-numbers-widen t
@@ -164,16 +153,11 @@
         consult-async-input-throttle 0.2
         consult-async-input-debounce 0.1))
 
-(eval-when-compile
-  (require 'use-package))
-
-(use-package compat)
-
 (use-package dirvish
-  :hook (after-init . dirvish-override-dired-mode)
-  :bind(
-	("C-x d" . dirvish)
-	))
+  :hook
+  (after-init . dirvish-override-dired-mode)
+  :bind
+  ("C-x d" . dirvish))
 
 ;; 快速行跳转
 (use-package avy
@@ -182,16 +166,41 @@
 
 ;; 窗口切换
 (use-package ace-window
-  :bind (("C-x o" . 'ace-window)))
+  :bind
+  ("C-x o" . ace-window))
 
 (use-package diff-hl
   :init (global-diff-hl-mode))
 
 ;; 增强minibuffer补全
 (use-package vertico
-  :init (vertico-mode))
+  :custom
+  (vertico-count 15)
+  (vertico-cycle t)
+  :init
+  (vertico-mode))
 
-(use-package posframe)
+(use-package vertico-directory
+  :straight nil
+  :after vertico
+  :bind
+  (:map vertico-map
+        ("RET" . vertico-directory-enter)
+        ("DEL" . vertico-directory-delete-char)
+        ("M-DEL" . vertico-directory-delete-word))
+  :hook
+  (rfn-eshadow-update-overlay . vertico-directory-tidy))
+
+(use-package vertico-repeat
+  :straight nil
+  :after vertico
+  :bind
+  (("M-R" . vertico-repeat)
+   :map vertico-map
+   ("M-P" . vertico-repeat-previous)
+   ("M-N" . vertico-repeat-next))
+  :hook
+  (minibuffer-setup . vertico-repeat-save))
 
 ;; 注释增强
 (use-package evil-nerd-commenter
@@ -211,18 +220,11 @@
 (use-package magit
   :defer 2)
 
-;; 在 buffer 中显示 git blame
-(use-package git-gutter
-  :hook (prog-mode . git-gutter-mode))
-
 ;; 显示缩进线
 (use-package highlight-indent-guides
   :hook (prog-mode . highlight-indent-guides-mode)
   :config
   (setq highlight-indent-guides-method 'character))
-
-;; 专注模式 - 高亮当前行/段落
-(use-package focus)
 
 ;; 彩虹模式 - 显示颜色代码的实际颜色
 (use-package rainbow-mode
@@ -235,29 +237,6 @@
 ;; 增强minibuffer的annotaion
 (use-package marginalia
   :init (marginalia-mode))
-
-;; counsel
-(use-package counsel)
-
-;; ivy的配置
-(use-package ivy
-  :init
-  (ivy-mode 1)
-  (counsel-mode 1)
-  :config
-  (setq ivy-use-virtual-buffers t)
-  (setq search-default-mode #'char-fold-to-regexp)
-  (setq ivy-count-format "(%d/%d) ")
-  :bind
-  (("C-s" . 'swiper)
-   ("C-x b" . 'ivy-switch-buffer)
-   ("C-c v" . 'ivy-push-view)
-   ("C-c s" . 'ivy-switch-view)
-   ("C-c V" . 'ivy-pop-view)
-   ("C-x C-@" . 'counsel-mark-ring); 在某些终端上 C-x C-SPC 会被映射为 C-x C-@，比如在 macOS 上，所以要手动设置
-   ("C-x C-SPC" . 'counsel-mark-ring)
-   :map minibuffer-local-map
-   ("C-r" . counsel-minibuffer-history)))
 
 ;; 记录undo历史
 ;; (use-package undo-tree
@@ -279,10 +258,6 @@
   ("C-a" . mwim-beginning-of-code-or-line)
   ("C-e" . mwim-end-of-code-or-line))
 
-;; amx 记录命令历史
-(use-package amx
-  :init (amx-mode))
-
 (use-package smart-mode-line
   :init (sml/setup))
 
@@ -300,52 +275,39 @@
 ;; (load-theme 'dracula t)
 
 (use-package flycheck
-  :init (global-flycheck-mode)
-  :config
-  (setq truncate-lines nil)
-  :hook
-  (prog-mode . flycheck-mode))
+  :init
+  (global-flycheck-mode 1))
 
 (use-package company
-  :hook (scala-mode . company-mode)
-  :bind (:map company-active-map
-	      ("C-n" . 'company-select-next)
-	      ("C-p" . 'company-select-previous))
-  :init (global-company-mode t)
+  :bind
+  (:map company-active-map
+        ("C-n" . company-select-next)
+        ("C-p" . company-select-previous))
+  :init
+  (global-company-mode 1)
   :config
-  (setq company-minimum-prefix-length 2)       ; 输入 2 字符后触发
-  (setq company-tooltip-align-annotations t)
-  (setq company-idle-delay 0.2)                ; 延迟 0.2 秒
-  (setq company-show-numbers t)
-  (setq company-selection-wrap-around t)
-  (setq company-transformers '(company-sort-by-occurrence))
-  (setq lsp-completion-provider :capf))
+  (setq company-idle-delay 0.2
+        company-minimum-prefix-length 2
+        company-selection-wrap-around t
+        company-show-numbers t
+        company-tooltip-align-annotations t
+        company-transformers '(company-sort-by-occurrence)))
 
 (use-package company-box
   :if window-system
   :hook (company-mode . company-box-mode))
 
 (use-package simple
-  :ensure nil
   :straight nil
-  :hook (after-init . size-indication-mode)
-  :init
-  (progn
-    (setq column-number-mode t)
-    ))
+  :hook
+  (after-init . size-indication-mode))
 
-;;modeline上显示我的所有的按键和执行的命令
+;; 在 mode line 上显示按键和命令。
 (use-package keycast
-  :config
-  (add-to-list 'global-mode-string '("" keycast-mode-line " ")))
-
-;; 这里的执行顺序非常重要，doom-modeline-mode 的激活时机一定要在设置global-mode-string 之后'
-(use-package doom-modeline
+  :custom
+  (keycast-mode-line-remove-tail-elements nil)
   :init
-  (doom-modeline-mode t))
-
-(use-package all-the-icons
-  :if (display-graphic-p))
+  (keycast-mode-line-mode 1))
 
 ;; ============================================================
 ;; LSP 客户端切换配置
@@ -356,11 +318,16 @@
 ;; 修改这里的值并重启 Emacs (或者重新求值) 即可切换
 (defconst my/lsp-client nil)
 
+(unless (memq my/lsp-client '(nil eglot lsp-mode))
+  (error "Invalid `my/lsp-client': %S" my/lsp-client))
+
 ;; ------------------------------------------------------------
 ;; 方案 A: Eglot (轻量级，Emacs 原生风格)
 ;; ------------------------------------------------------------
-(when (eq my/lsp-client 'eglot)
+(when (and (eq my/config-profile 'full)
+           (eq my/lsp-client 'eglot))
   (use-package eglot
+    :straight nil
     :hook
     ;; 在这里统一管理所有语言的启动 Hook
     ((c-mode . eglot-ensure)
@@ -389,7 +356,8 @@
 ;; ------------------------------------------------------------
 ;; 方案 B: LSP-Mode (功能丰富，界面华丽)
 ;; ------------------------------------------------------------
-(when (eq my/lsp-client 'lsp-mode)
+(when (and (eq my/config-profile 'full)
+           (eq my/lsp-client 'lsp-mode))
   (use-package lsp-mode
     :commands lsp
     :hook
@@ -424,8 +392,8 @@
 ;; Emacs 29+ 内置 tree-sitter
 (use-package treesit-auto
   :config
-  (setq treesit-auto-install 't)  ;; 自动安装语法文件
-  (global-treesit-auto-mode))
+  (setq treesit-auto-install t)
+  (global-treesit-auto-mode 1))
 
 ;; Rust Mode
 (use-package rust-mode)
@@ -444,85 +412,51 @@
    minibuffer-local-completion-map)
    (setq sbt:program-options '("-Dsbt.supershell=false")))
 
-(use-package projectile
-  :bind (("C-c p" . projectile-command-map))
-  :config
-  (setq projectile-mode-line "Projectile")
-  (setq projectile-track-known-projects-automatically nil))
+(when (eq my/config-profile 'full)
+  (use-package projectile
+    :bind (("C-c p" . projectile-command-map))
+    :config
+    (setq projectile-mode-line "Projectile")
+    (setq projectile-track-known-projects-automatically nil))
 
-(use-package counsel-projectile
-  :after (projectile)
-  :init (counsel-projectile-mode))
-
-(use-package dashboard
-  :init
-  (setq dashboard-banner-logo-title "安和すばるで一す、よろしくね!") ;; 个性签名
-  (setq dashboard-projects-backend 'projectile)
-  (setq dashboard-startup-banner
-        (expand-file-name "banners/logo.jpeg" user-emacs-directory)) ;; 自定义图片
-  (setq dashboard-image-banner-max-width 300)   ;; 最大宽度（像素）
-  (setq dashboard-image-banner-max-height 200)  ;; 最大高度（像素）
-  (setq dashboard-items '((recents  . 10)   ;; 显示多少个最近文件
-			  (bookmarks . 5)  ;; 显示多少个最近书签
-			  (projects . 10))) ;; 显示多少个最近项目
-  :config
-  (dashboard-setup-startup-hook))
+  (use-package dashboard
+    :init
+    (setq dashboard-banner-logo-title
+          "安和すばるで一す、よろしくね!")
+    (setq dashboard-projects-backend 'projectile)
+    (setq dashboard-startup-banner
+          (expand-file-name "banners/logo.jpeg" user-emacs-directory))
+    (setq dashboard-image-banner-max-width 300)
+    (setq dashboard-image-banner-max-height 200)
+    (setq dashboard-items '((recents . 10)
+                            (bookmarks . 5)
+                            (projects . 10)))
+    :config
+    (dashboard-setup-startup-hook)))
 
 ;; ============================================================
 ;; Treemacs (通用文件树，不依赖具体 LSP)
 ;; ============================================================
-(use-package treemacs
-  :defer t
-  :config
-  (treemacs-tag-follow-mode)
-  :bind
-  (:map global-map
-        ("M-0"       . treemacs-select-window)
-        ("C-x t 1"   . treemacs-delete-other-windows)
-        ("C-x t t"   . treemacs)
-        ("C-x t B"   . treemacs-bookmark)
-        ("C-x t C-t" . treemacs-find-file)
-        ("C-x t M-t" . treemacs-find-tag)
-	("C-x t a"   . treemacs-add-project-to-workspace)
-	("C-x t d"   . treemacs-remove-project-from-workspace))
-  (:map treemacs-mode-map
-	("/" . treemacs-advanced-helpful-hydra)))
+(when (eq my/config-profile 'full)
+  (use-package treemacs
+    :defer t
+    :config
+    (treemacs-tag-follow-mode)
+    :bind
+    (:map global-map
+          ("M-0" . treemacs-select-window)
+          ("C-x t 1" . treemacs-delete-other-windows)
+          ("C-x t t" . treemacs)
+          ("C-x t B" . treemacs-bookmark)
+          ("C-x t C-t" . treemacs-find-file)
+          ("C-x t M-t" . treemacs-find-tag)
+          ("C-x t a" . treemacs-add-project-to-workspace)
+          ("C-x t d" . treemacs-remove-project-from-workspace))
+    (:map treemacs-mode-map
+          ("/" . treemacs-advanced-helpful-hydra)))
 
-(use-package treemacs-projectile
-  :after (treemacs projectile))
-
-(use-package lsp-treemacs
-  :after (treemacs lsp))
-
-(custom-set-variables
- ;; custom-set-variables was added by Custom.
- ;; If you edit it by hand, you could mess it up, so be careful.
- ;; Your init file should contain only one such instance.
- ;; If there is more than one, they won't work right.
- '(custom-safe-themes
-   '("70c88c01b0b5fde9ecf3bb23d542acba45bb4c5ae0c1330b965def2b6ce6fac3"
-     "f1e8339b04aef8f145dd4782d03499d9d716fdc0361319411ac2efc603249326"
-     "b7a09eb77a1e9b98cafba8ef1bd58871f91958538f6671b22976ea38c2580755"
-     "be0d9f0e72a4ebc4a59c382168921b082b4dc15844bdaf1353c08157806b3321"
-     "19d62171e83f2d4d6f7c31fc0a6f437e8cec4543234f0548bad5d49be8e344cd"
-     "0325a6b5eea7e5febae709dab35ec8648908af12cf2d2b569bedc8da0a3a81c1"
-     "8c7e832be864674c220f9a9361c851917a93f921fedb7717b1b5ece47690c098"
-     "3613617b9953c22fe46ef2b593a2e5bc79ef3cc88770602e7e569bbd71de113b"
-     "a27c00821ccfd5a78b01e4f35dc056706dd9ede09a8b90c6955ae6a390eb1c1e"
-     default))
- '(org-agenda-files '("~/org/TODO.org"))
- '(package-selected-packages
-   '(lsp-metals lsp-treemacs treemacs-projectile treemacs lsp-ui lsp-mode
-		doom-modeline company-box company flycheck amx mwim
-		undo-tree counsel doom-themes which-key vertico
-		smart-mode-line orderless marginalia keycast embark
-		consult dirvish)))
-(custom-set-faces
- ;; custom-set-faces was added by Custom.
- ;; If you edit it by hand, you could mess it up, so be careful.
- ;; Your init file should contain only one such instance.
- ;; If there is more than one, they won't work right.
- )
+  (use-package treemacs-projectile
+    :after (treemacs projectile)))
 
 (provide 'init)
 

@@ -42,8 +42,7 @@
 (savehist-mode 1)
 (setq display-line-numbers-type 'absolute)
 ;; (add-hook 'window-setup-hook #'toggle-frame-maximized)
-;; 使用 Fira Code 作为默认字体，保持 16pt 字号
-(set-face-attribute 'default nil :family "Fira Code" :height 160)
+(set-face-attribute 'default nil :height 160)
 (dolist (script '(han kana cjk-misc bopomofo hangul))
   (set-fontset-font t script "Noto Sans Mono CJK SC" nil 'prepend))
 (set-fontset-font t 'emoji "Noto Color Emoji" nil 'prepend)
@@ -52,7 +51,7 @@
   :config
   ;; 在所有 major mode 中启用 www 连字
   (ligature-set-ligatures 't '("www"))
-  ;; 在编程模式中启用 Fira Code 连字
+  ;; 在编程模式中启用常用连字
   (ligature-set-ligatures
    'prog-mode
    '("www" "**" "***" "**/" "*>" "*/" "\\\\" "\\\\\\" "{-" "::"
@@ -79,6 +78,15 @@
 
 (use-package project
   :straight nil)
+
+(use-package tramp-rpc
+  :straight
+  (tramp-rpc
+   :type git
+   :host github
+   :repo "ArthurHeymans/emacs-tramp-rpc"
+   :files ("lisp/*.el"))
+  :after tramp)
 
 ;; 测量启动速度
 (add-hook 'emacs-startup-hook
@@ -126,7 +134,6 @@
   :bind
   (("C-s" . consult-line)
    ("C-x b" . consult-buffer)
-   ("C-c r" . consult-ripgrep)
    ("M-g i" . consult-imenu)))
 
 ;; consult-imenu
@@ -170,7 +177,32 @@
   ("C-x o" . ace-window))
 
 (use-package diff-hl
-  :init (global-diff-hl-mode))
+  :custom
+  (diff-hl-ask-before-revert-hunk t)
+  :init
+  (diff-hl-margin-mode)
+  (global-diff-hl-mode)
+  (diff-hl-flydiff-mode)
+  (global-diff-hl-show-hunk-mouse-mode))
+
+(use-package git-timemachine
+  :commands git-timemachine)
+
+(use-package transient
+  :after diff-hl
+  :bind ("C-c v" . my-git-menu)
+  :config
+  (transient-define-prefix my-git-menu ()
+    "显示常用 Git 操作。"
+    [["当前文件"
+      ("p" "上一个改动" diff-hl-previous-hunk :transient t)
+      ("n" "下一个改动" diff-hl-next-hunk :transient t)
+      ("d" "查看当前改动" diff-hl-show-hunk)
+      ("t" "浏览文件历史" git-timemachine)
+      ("s" "暂存当前改动" diff-hl-stage-current-hunk :transient t)
+      ("r" "撤销当前改动" diff-hl-revert-hunk :transient t)]
+     ["仓库"
+      ("m" "打开 Magit" magit-status)]]))
 
 ;; 增强minibuffer补全
 (use-package vertico
@@ -218,7 +250,8 @@
 
 ;; magit
 (use-package magit
-  :defer 2)
+  :hook
+  (magit-post-refresh . diff-hl-magit-post-refresh))
 
 ;; 显示缩进线
 (use-package highlight-indent-guides
@@ -274,40 +307,35 @@
   (setq which-key-sort-order #'which-key-local-then-key-order))
 ;; (load-theme 'dracula t)
 
+(use-package helpful
+  :bind
+  (([remap describe-command] . helpful-command)
+   ([remap describe-function] . helpful-callable)
+   ([remap describe-key] . helpful-key)
+   ([remap describe-variable] . helpful-variable)))
+
 (use-package flycheck
   :init
   (global-flycheck-mode 1))
 
-(use-package company
-  :bind
-  (:map company-active-map
-        ("C-n" . company-select-next)
-        ("C-p" . company-select-previous))
+(use-package corfu
+  :custom
+  (corfu-auto t)
+  (corfu-auto-delay 0.2)
+  (corfu-auto-prefix 2)
+  (corfu-cycle t)
   :init
-  (global-company-mode 1)
-  :config
-  (setq company-idle-delay 0.2
-        company-minimum-prefix-length 2
-        company-selection-wrap-around t
-        company-show-numbers t
-        company-tooltip-align-annotations t
-        company-transformers '(company-sort-by-occurrence)))
+  (global-corfu-mode))
 
-(use-package company-box
-  :if window-system
-  :hook (company-mode . company-box-mode))
+(use-package cape
+  :init
+  (add-hook 'completion-at-point-functions #'cape-dabbrev)
+  (add-hook 'completion-at-point-functions #'cape-file))
 
 (use-package simple
   :straight nil
   :hook
   (after-init . size-indication-mode))
-
-;; 在 mode line 上显示按键和命令。
-(use-package keycast
-  :custom
-  (keycast-mode-line-remove-tail-elements nil)
-  :init
-  (keycast-mode-line-mode 1))
 
 ;; ============================================================
 ;; LSP 客户端切换配置
@@ -413,17 +441,11 @@
    (setq sbt:program-options '("-Dsbt.supershell=false")))
 
 (when (eq my/config-profile 'full)
-  (use-package projectile
-    :bind (("C-c p" . projectile-command-map))
-    :config
-    (setq projectile-mode-line "Projectile")
-    (setq projectile-track-known-projects-automatically nil))
-
   (use-package dashboard
     :init
     (setq dashboard-banner-logo-title
           "安和すばるで一す、よろしくね!")
-    (setq dashboard-projects-backend 'projectile)
+    (setq dashboard-projects-backend 'project-el)
     (setq dashboard-startup-banner
           (expand-file-name "banners/logo.jpeg" user-emacs-directory))
     (setq dashboard-image-banner-max-width 300)
@@ -453,10 +475,7 @@
           ("C-x t a" . treemacs-add-project-to-workspace)
           ("C-x t d" . treemacs-remove-project-from-workspace))
     (:map treemacs-mode-map
-          ("/" . treemacs-advanced-helpful-hydra)))
-
-  (use-package treemacs-projectile
-    :after (treemacs projectile)))
+          ("/" . treemacs-advanced-helpful-hydra))))
 
 (provide 'init)
 
